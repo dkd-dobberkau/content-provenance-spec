@@ -24,6 +24,20 @@
     "object": { "@id": "cps:object" },
     "evidence": { "@id": "cps:evidence", "@type": "@id" },
     "confidence": { "@id": "cps:confidence" },
-    "validUntil": { "@id": "cps:validUntil", "@type": "xsd:date" }
+    "validUntil": { "@id": "cps:validUntil", "@type": "xsd:date" },
+
+    "ProvenanceAttestation": { "@id": "cps:ProvenanceAttestation" },
+    "RegistryChallengeResponse": { "@id": "cps:RegistryChallengeResponse" },
+    "attestations": { "@id": "cps:attestations" },
+    "attestationType": { "@id": "cps:attestationType" },
+    "issuer": { "@id": "cps:issuer", "@type": "@id" },
+    "issuedAt": { "@id": "cps:issuedAt", "@type": "xsd:dateTime" },
+    "statement": { "@id": "cps:statement" },
+    "method": { "@id": "cps:method", "@type": "@id" },
+    "domainAndKeyControl": { "@id": "cps:domainAndKeyControl" },
+    "registry": { "@id": "cps:registry", "@type": "@id" },
+    "nonce": { "@id": "cps:nonce" },
+    "site": { "@id": "cps:site", "@type": "@id" },
+    "keys": { "@id": "cps:keys", "@type": "@id" }
   }
 }

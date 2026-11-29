@@ -22,6 +22,9 @@ This is a working draft of an open, CMS-agnostic specification that lets automat
 | A Record MAY carry further schema.org members, which the signature covers (Section 3.1) | Implementations emit members such as `dateModified` that the table does not list |
 | A `keyId` is percent-encoded as one path segment in `/keys/{keyId}` (Section 3.4) | Key ids that are DID URLs contain `:` and `#` |
 | A signed Record carries `url`, and verifiers check that it belongs to the origin the Document was fetched from (Annex A.5.2, step 2) | A signed Record could be copied to another site together with its public key and verified there; a registry key that signs for several sites made this possible by design |
+| Section 3.5 defines attestations: identity attestations by a registry about a site and its keys, the challenge that proves control of domain and key, publication, revocation and verification. They never affect a level | A registry wanted to state who stands behind a site, and the specification had no place for third-party statements; Annex B lists signing-identity governance as open |
+| The listing's `site` object MAY carry `attestations`; Section 3.4 defines the sub-path `registry-challenge` | Sites need a defined place for attestations and for the challenge answer, because other sub-paths are reserved |
+| The vocabulary gains the terms of attestations and challenge responses, among them `domainAndKeyControl` | Attestations are JSON-LD; their validity ends with schema.org `expires`, because `validUntil` is a date for Facts |
 
 ### Changes in Draft 0.4
 
@@ -75,6 +78,8 @@ The keywords MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be read as in RFC
 | Provenance Record | Structured metadata on origin, authorship and history of a Document or Fact |
 | Site Key | The key pair a publisher uses to sign Provenance Records |
 | Audit Endpoint | A well-known URL on the publisher's domain exposing machine-readable Provenance Records |
+| Attestation | A statement by a third party about a site or a Record, signed with that party's key (Section 3.5) |
+| Registry | A party that issues identity attestations; it is identified by a DID |
 
 ## 3 The four layers
 
@@ -194,6 +199,7 @@ The following paths below `/.well-known/content-provenance` are defined. Other s
 | `/.well-known/content-provenance/keys` | All Site Keys, including retired ones, as JWK (RFC 7517, RFC 8037) |
 | `/.well-known/content-provenance/keys/{keyId}` | One Site Key; the target of a Record's `key`. The `keyId` is placed in the path as a single segment, percent-encoded as in RFC 3986, Section 2.1; for a DID URL, `:` becomes `%3A` and `#` becomes `%23` |
 | `/.well-known/content-provenance/facts/{factId}` | One Fact as a Web Annotation (Layer 3) |
+| `/.well-known/content-provenance/registry-challenge` | Optional: the site's answer to a registry challenge (Section 3.5), present only while a registry checks the site |
 
 All of these resources MUST be readable without authentication by the auditors the publisher admits (Section 7) and SHOULD allow cross-origin reads (`Access-Control-Allow-Origin: *`), so that browser-based verifiers work.
 
@@ -205,7 +211,7 @@ All of these resources MUST be readable without authentication by the auditors t
 | `specVersion` | The version of this specification the listing follows, such as `"0.4"` |
 | `generator` | The CMS and its version, as in the Record |
 | `cpsConformance` | The level the site claims (Section 4), an integer from 1 to 4 |
-| `site` | An object with `url`, the site's base URL, and `keys`, the URL of the key list; `keys` is required from L3 |
+| `site` | An object with `url`, the site's base URL, and `keys`, the URL of the key list; `keys` is required from L3. It MAY carry `attestations`, an array of identity attestations about the site (Section 3.5), each exactly as its issuer signed it |
 | `totalItems` | The number of Documents across all pages |
 | `page`, `pageSize` | The number of this page, counted from 1, and the maximum number of entries per page |
 | `documents` | The Document entries of this page |
@@ -235,6 +241,55 @@ The key list at `/keys` is a JSON object with one member, `keys`, an array of ke
 
 All URLs in the listing, in key entries, in Records (`@id` of Facts, `key`) and in Web Annotations MUST be absolute. All timestamps are date-times as defined in RFC 3339.
 
+### 3.5 Attestations
+
+An attestation is a statement by a third party, signed with that party's key. It is optional and never part of conformance: a Document reaches the same level with or without attestations, and a verifier MUST NOT raise or lower a level because of one. Which issuers a verifier trusts is the verifier's own policy; this specification names none.
+
+This draft defines one type, `identity`: a registry states that a site and its signing keys belong to a named publisher. The types `review` (a reviewer approves a Record) and `transparency` (a log has recorded a Record) are reserved for later drafts.
+
+**Representation.** An attestation is a JSON object with:
+
+| Property | Content |
+| --- | --- |
+| `@context` | `["https://schema.org", "https://cms-provenance.org/ns/v1"]` |
+| `@type` | `ProvenanceAttestation` |
+| `@id` | The absolute URL at which the issuer publishes the attestation |
+| `attestationType` | `identity` |
+| `issuer` | The DID of the issuer; verifiers MUST support `did:web` |
+| `subject` | An object with `site`, the origin of the site (scheme, host and port), and `keys`, the site keys the issuer checked, each an object with `keyId` and `publicKeyJwk` |
+| `statement` | An object with `publisher` (an object with `name` and optionally `@id`, a URI of the publisher), `method` (an IRI naming what the issuer checked) and optionally `comment` |
+| `issuedAt`, `expires` | When the attestation was made and when it stops being valid (RFC 3339 date-times) |
+| `signature` | `algorithm`, `keyId` and `signatureValue` as in A.5.1; `keyId` names a verification method of the issuer |
+
+Keys are listed with their JWK, not only their `keyId`, so that a different key published later under the same `keyId` is not covered. The method `https://cms-provenance.org/ns/v1#domainAndKeyControl` means that the issuer checked control of the domain and possession of the keys (below), and nothing about the publisher's legal identity. Issuers that check more name their own method.
+
+**Signature.** The issuer signs the attestation as a Record is signed: Ed25519 over the JCS serialisation of the object without its `signature` member (A.4, A.5.1), with the same restriction to integers. Because `@type` and `attestationType` are among the signed bytes, an attestation signature cannot be mistaken for a Record signature.
+
+**Proving control.** Before it attests with the method `domainAndKeyControl`, an issuer sends the site a nonce. The site answers at `/.well-known/content-provenance/registry-challenge` with a JSON object:
+
+| Property | Content |
+| --- | --- |
+| `@type` | `RegistryChallengeResponse` |
+| `registry` | The DID of the issuer that sent the nonce |
+| `site` | The origin of the site |
+| `nonce` | The nonce, unchanged |
+| `issuedAt` | When the answer was made |
+| `signature` | As in A.5.1, made with an active Site Key over the JCS serialisation of the object without `signature` |
+
+The issuer fetches the answer over HTTPS, checks `registry`, `site` and `nonce`, and verifies the signature with the key the site publishes at `/keys`. Fetching it from the domain shows control of the domain; the signature shows possession of the key. An attestation covers only keys proven this way. Sites SHOULD serve an answer only while the check runs, for at most an hour, and with `Cache-Control: no-store`.
+
+**Publication.** The issuer publishes each attestation at its `@id`. Its DID document names a revocation list as a service of type `CpsRevocationList`: a JSON object with one member, `revoked`, an array of objects with `@id` and `revokedAt`. The site copies the attestation, unchanged, into `site.attestations` of its listing (Section 3.4).
+
+**Verification.** A verifier checks an identity attestation as follows. It is valid only if every step succeeds.
+
+1. Resolve `issuer` and take the verification method named in `signature.keyId`. It MUST be listed under `assertionMethod`.
+2. Verify the signature over the JCS serialisation of the attestation without `signature`.
+3. Check that `issuedAt` ≤ now < `expires`. Fetch the revocation list; the attestation MUST NOT be listed. If the list cannot be fetched, the verifier reports that revocation was not checked.
+4. Check that `subject.site` is the origin of the Audit Endpoint the attestation was read from.
+5. For each Record signature, the attestation covers the key only if the key's `keyId` and JWK at `/keys` both equal an entry of `subject.keys`.
+
+A verifier reports a valid attestation next to the level, with the publisher, the issuer and the method, and reports which signing keys it does not cover. It reports an invalid attestation and otherwise ignores it.
+
 ## 4 Conformance levels
 
 A site conforms at one of four levels and claims it with a `cpsConformance` field in the Audit Endpoint and in each Provenance Record.
@@ -246,7 +301,7 @@ A site conforms at one of four levels and claims it with a `cpsConformance` fiel
 | L3 | Verifiable | Layers 1 and 2: the Record is signed and verifies (Annex A.5.2) |
 | L4 | Citable | Layers 1 to 4: the Audit Endpoint conforms to Section 3.4 and lists the Document, and every Fact the Record lists conforms to Section 3.3. A Document without Facts can reach L4 |
 
-Levels are cumulative: a Document reaches a level only if it also meets every lower one. A Record MUST NOT claim a higher level than its Document reaches; a Record that is not complete claims at most L1. The Audit Endpoint claims the lowest level among the Documents it lists.
+Levels are cumulative: a Document reaches a level only if it also meets every lower one. A Record MUST NOT claim a higher level than its Document reaches; a Record that is not complete claims at most L1. The Audit Endpoint claims the lowest level among the Documents it lists. Attestations (Section 3.5) do not affect any level.
 
 ## 5 Relationship to existing standards
 
@@ -255,7 +310,7 @@ Levels are cumulative: a Document reaches a level only if it also meets every lo
 | schema.org | Extended, not replaced. Records map to Article, CreativeWork, Person and, where applicable, Claim |
 | C2PA (content credentials, originally for images) | Informs the signature layer; manifests are not required. Media entries (Section 3.1) state origin, licence and hash of a file without a manifest; a future profile MAY reference existing C2PA manifests and define manifest emission for text |
 | W3C Web Annotations | Canonical external representation of Facts (Layer 3) |
-| W3C DID and Verifiable Credentials | Site Keys MAY be expressed as DIDs; not required at this stage |
+| W3C DID and Verifiable Credentials | Issuers of attestations are identified by DIDs, and verifiers MUST support `did:web` (Section 3.5). Site Keys MAY be expressed as DIDs; not required at this stage. Attestations are not Verifiable Credentials; a later draft may offer them in that form |
 | Sitemaps protocol | Complemented, not replaced, by the Audit Endpoint |
 | MX (Machine Experience vocabulary, The Gathering) | Proposed layering: MX governs the vocabulary, CPS defines how a CMS emits and serves it. Crosswalk below |
 
@@ -290,6 +345,8 @@ MX signs contracts over a fingerprint of its own (canonical JSON, SHA-256; signa
 
 Fields that schema.org does not cover live in a small extension vocabulary under `https://cms-provenance.org/ns/v1`. The vocabulary file is normative and published alongside this specification. Who governs changes to it is an open question (Annex B).
 
+Attestations use the schema.org terms `publisher`, `expires` and `comment` and the vocabulary terms `ProvenanceAttestation`, `RegistryChallengeResponse`, `attestationType`, `issuer`, `issuedAt`, `statement`, `method`, `domainAndKeyControl`, `registry`, `nonce`, `site`, `keys` and `attestations`. The end of an attestation's validity is `expires`, not `validUntil`, because the vocabulary defines `validUntil` as a date for Facts.
+
 ## 7 Privacy and security considerations
 
 - Authors MAY be identified pseudonymously through opaque URIs; real names are not required.
@@ -298,10 +355,12 @@ Fields that schema.org does not cover live in a small extension vocabulary under
 - If a Site Key is compromised, the publisher MUST rotate it and SHOULD add a revocation entry to the Endpoint.
 - **New in 0.2:** Whatever is embedded in a Document (identifiers, hashes, signatures) MUST NOT use invisible or non-printing characters, so that embedding cannot corrupt content handled by other plugins or extensions.
 - **New in 0.2:** The trust anchor for a signature is the Site Key published by the site. Who is allowed to hold that key, and how a publisher proves who it is, is not defined here (Annex B).
+- An identity attestation does not replace that anchor; it adds a third party's statement about who runs the site. With the method `domainAndKeyControl` it says nothing about legal identity: a verifier MUST NOT present it as proof of who the publisher is.
+- A registry's private key signs statements about many sites. Issuers SHOULD keep it offline and sign attestations outside the server that publishes them.
 
 ## 8 Reference implementation
 
-The TYPO3 reference implementation is the extension family [`provenance`](https://github.com/dkd-dobberkau/typo3-provenance) (Layer 1), with [`provenance_signing`](https://github.com/dkd-dobberkau/typo3-provenance-signing), [`provenance_facts`](https://github.com/dkd-dobberkau/typo3-provenance-facts) and [`provenance_audit`](https://github.com/dkd-dobberkau/typo3-provenance-audit) for Layers 2 to 4. Implementations for other CMS are encouraged. Conformance is determined by this specification, not by any implementation. Reviews of the implementation should be kept small enough to review; the data model for TYPO3 is kept in a separate document, the [TYPO3 PRD](https://github.com/dkd-dobberkau/cms-provenance.org/blob/main/docs/prd-typo3-extensions.md).
+The TYPO3 reference implementation is the extension family [`provenance`](https://github.com/dkd-dobberkau/typo3-provenance) (Layer 1), with [`provenance_signing`](https://github.com/dkd-dobberkau/typo3-provenance-signing), [`provenance_facts`](https://github.com/dkd-dobberkau/typo3-provenance-facts) and [`provenance_audit`](https://github.com/dkd-dobberkau/typo3-provenance-audit) for Layers 2 to 4. Implementations for other CMS are encouraged. The conformance repository also holds a reference registry tool (`registry.py`) that issues identity attestations as static files. Conformance is determined by this specification, not by any implementation. Reviews of the implementation should be kept small enough to review; the data model for TYPO3 is kept in a separate document, the [TYPO3 PRD](https://github.com/dkd-dobberkau/cms-provenance.org/blob/main/docs/prd-typo3-extensions.md).
 
 ## 9 Versioning
 
@@ -438,6 +497,8 @@ Step 2 prevents a signed Record from being served, together with a copy of its p
 
 The conformance repository holds vectors under `vectors/canonicalization`. Each vector has an `input.html`, a hand-written `expected-text.txt` with the canonical text, a `record.json`, and an `expected.json` with `contentHash`, the canonical Record, its SHA-256 and the Record signed with the Ed25519 test key from RFC 8032, Section 7.1, TEST 1 (`vectors/keys/test-key.json`). An implementation conforms to this annex if it reproduces every `expected-text.txt` and every value in `expected.json`.
 
+Vectors for attestations (Section 3.5) are under `vectors/attestations`: a challenge response, an identity attestation and the issuer's DID document, all signed with the same test key, and an `expected.json` with their canonical serialisations and SHA-256.
+
 ## Annex B: Open questions
 
 - Whether Annex A should cover documents other than HTML (PDF, feeds).
@@ -446,11 +507,11 @@ The conformance repository holds vectors under `vectors/canonicalization`. Each 
 - How to express a deprecated Document (404, redirect or tombstone Record).
 - Federation: whether one Endpoint can reference Records hosted elsewhere.
 - Editor UX expectations for Layer 3.
-- Signing-identity governance: who may hold a Site Key and how a publisher proves it.
+- Signing-identity governance: who may hold a Site Key and how a publisher proves it. Identity attestations (Section 3.5) let a third party state who runs a site; whether a registry may hold a Site Key on behalf of a site, and how a key entry would say so, is still open.
 - Vocabulary governance: how the namespace is stewarded beyond a single person, and how it relates to MX under The Gathering.
 
 ## Annex C: Non-goals
 
 - The specification does not rank, score or evaluate content quality; it makes provenance legible.
 - It does not prescribe a business model.
-- It does not require any commercial registry. Public registries may emerge but are not part of conformance.
+- It does not require any commercial registry. Public registries may emerge but are not part of conformance. Attestations (Section 3.5) are optional, and this specification does not say which registries to trust. The reference registry at `did:web:cms-provenance.org:registry` exists to show the format and to test this specification; it has no special standing.
