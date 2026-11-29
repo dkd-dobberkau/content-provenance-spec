@@ -18,6 +18,7 @@ This is a working draft of an open, CMS-agnostic specification that lets automat
 | Annex A.1 names the request a verifier makes to fetch a Document | A site that serves other representations, such as Markdown, to some clients would otherwise be hashed in different forms |
 | Verifiers follow redirects; the Document URL is the URL after redirects (Annex A.1) | Sites redirect `/` to an index page; implementers recorded different URLs |
 | The Record is a top-level JSON-LD object of its script element, not an element of an array or `@graph` (Annex A.4) | Two implementers searched for the Record differently |
+| NFC is applied as of Unicode 15.1 (Annex A.2.4) | The normalisation result for characters assigned after an implementation's Unicode version was not fixed |
 
 ### Changes in Draft 0.4
 
@@ -371,7 +372,7 @@ Apply these steps to the extracted string, in order:
 
 1. **Remove invisible and control characters.** Remove every code point in the following ranges. They are the code points of General Category Cf as of Unicode 15.1, frozen here so that the result does not depend on an implementation's Unicode version, plus the C0 and C1 controls not handled in step 3:
    U+0000–U+0008, U+000E–U+001F, U+007F–U+009F, U+00AD, U+0600–U+0605, U+061C, U+06DD, U+070F, U+0890–U+0891, U+08E2, U+180E, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+206F, U+FEFF, U+FFF9–U+FFFB, U+110BD, U+110CD, U+13430–U+1343F, U+1BCA0–U+1BCA3, U+1D173–U+1D17A, U+E0001, U+E0020–U+E007F.
-2. **Compose.** Convert to Unicode Normalization Form C.
+2. **Compose.** Convert to Unicode Normalization Form C as defined in Unicode Standard Annex #15 for Unicode 15.1. By the Unicode normalization stability policy, the result does not change in later versions for characters assigned in 15.1; for characters assigned later, implementations on an older Unicode version leave them unchanged, and publishers SHOULD NOT rely on them being composed.
 3. **Unify whitespace.** Replace each of U+0009, U+000B, U+000C, U+000D, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 with U+0020.
 4. **Collapse.** Split the string at U+000A into lines. In each line, replace every run of U+0020 with a single U+0020 and remove leading and trailing U+0020. Drop empty lines. Join the remaining lines with U+000A. There is no line break at the start or end.
 
