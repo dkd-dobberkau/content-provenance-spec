@@ -17,6 +17,7 @@ This is a working draft of an open, CMS-agnostic specification that lets automat
 | Fact ids are unique per site (Section 3.3) | `/facts/{factId}` names no Document, so an id used twice on one site could not be resolved |
 | Annex A.1 names the request a verifier makes to fetch a Document | A site that serves other representations, such as Markdown, to some clients would otherwise be hashed in different forms |
 | Verifiers follow redirects; the Document URL is the URL after redirects (Annex A.1) | Sites redirect `/` to an index page; implementers recorded different URLs |
+| The Record is a top-level JSON-LD object of its script element, not an element of an array or `@graph` (Annex A.4) | Two implementers searched for the Record differently |
 
 ### Changes in Draft 0.4
 
@@ -384,7 +385,7 @@ Step 1 makes the hash insensitive to invisible bytes injected into content, as r
 
 ### A.4 Canonical Record
 
-The **Record** is the JSON-LD object of the Document whose `@context` contains `https://cms-provenance.org/ns/v1`, either as the string value of `@context` or as an element of its array. If a Document contains more than one such object, it is not conformant at L3.
+The **Record** is the JSON-LD object of the Document whose `@context` contains `https://cms-provenance.org/ns/v1`, either as the string value of `@context` or as an element of its array. It MUST be the top-level value of a `script` element of type `application/ld+json`; an object inside an array or inside `@graph` is not a Record. If a Document contains more than one such object, it is not conformant at L3.
 
 The **canonical Record bytes** are the UTF-8 encoding of the JSON Canonicalization Scheme (RFC 8785) serialisation of the Record after removing its top-level `signature` member. All other members, including `@context` and `contentHash`, are part of the canonical Record.
 
