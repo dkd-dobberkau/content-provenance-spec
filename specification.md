@@ -15,6 +15,7 @@ This is a working draft of an open, CMS-agnostic specification that lets automat
 | Section 3.1 adds the optional members `image`, `video` and `audio` for the media of a Document | Agents could learn who wrote a page but not who made its pictures, under which licence they stand or whether AI produced them; the signature covered an image only through its `alt` text |
 | A media entry carries the SHA-256 of the original file, and Publishers re-issue the Record when a listed file is replaced | Binds the signed Record to the bytes of the files it names; standalone media records are left to a later draft |
 | Fact ids are unique per site (Section 3.3) | `/facts/{factId}` names no Document, so an id used twice on one site could not be resolved |
+| Annex A.1 names the request a verifier makes to fetch a Document | A site that serves other representations, such as Markdown, to some clients would otherwise be hashed in different forms |
 
 ### Changes in Draft 0.4
 
@@ -325,7 +326,7 @@ Overview:
 
 ### A.1 Input
 
-The input is the HTML of the Document as served at its URL, parsed with the HTML parsing algorithm of the WHATWG HTML Living Standard. Element names are compared by local name, regardless of namespace (SVG and MathML elements live in their own namespaces after parsing). Text is a sequence of Unicode code points.
+The input is the HTML of the Document as served at its URL in response to an HTTP `GET` request with the header `Accept: text/html` and without cookies or other credentials. A publisher MUST serve the signed HTML to that request. The response is parsed with the HTML parsing algorithm of the WHATWG HTML Living Standard. Element names are compared by local name, regardless of namespace (SVG and MathML elements live in their own namespaces after parsing). Text is a sequence of Unicode code points.
 
 ### A.2 Canonical text
 
