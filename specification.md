@@ -14,6 +14,7 @@ This is a working draft of an open, CMS-agnostic specification that lets automat
 | Section 5.2 lists MX fields without a CPS counterpart | The MX drafts gained fields since Draft 0.2 that overlap with CPS; they are named as open questions rather than adopted silently |
 | Section 3.1 adds the optional members `image`, `video` and `audio` for the media of a Document | Agents could learn who wrote a page but not who made its pictures, under which licence they stand or whether AI produced them; the signature covered an image only through its `alt` text |
 | A media entry carries the SHA-256 of the original file, and Publishers re-issue the Record when a listed file is replaced | Binds the signed Record to the bytes of the files it names; standalone media records are left to a later draft |
+| Fact ids are unique per site (Section 3.3) | `/facts/{factId}` names no Document, so an id used twice on one site could not be resolved |
 
 ### Changes in Draft 0.4
 
@@ -142,7 +143,7 @@ Canonicalisation, signing and verification are defined in Annex A.
 
 A Document MAY expose individual Facts as separately addressable units. A Fact has:
 
-- A URI of the form `https://example.org/document#fact-{id}`, or a Web Annotation target.
+- A URI of the form `https://example.org/document#fact-{id}`, or a Web Annotation target. The `{id}` MUST be unique among the Facts of a site, because `/.well-known/content-provenance/facts/{factId}` names no Document; it consists of the characters `a`–`z`, `0`–`9`, `-` and `_`. A publisher MUST NOT reuse an id for a different Fact, and SHOULD refuse a colliding id rather than change it, so that the Fact URI an editor chose stays stable.
 - A subject, predicate and object in a vocabulary the publisher declares.
 - An optional source URI.
 - An optional confidence or recency annotation.
