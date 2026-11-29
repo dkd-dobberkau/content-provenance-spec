@@ -21,6 +21,7 @@ This is a working draft of an open, CMS-agnostic specification that lets automat
 | NFC is applied as of Unicode 15.1 (Annex A.2.4) | The normalisation result for characters assigned after an implementation's Unicode version was not fixed |
 | A Record MAY carry further schema.org members, which the signature covers (Section 3.1) | Implementations emit members such as `dateModified` that the table does not list |
 | A `keyId` is percent-encoded as one path segment in `/keys/{keyId}` (Section 3.4) | Key ids that are DID URLs contain `:` and `#` |
+| A signed Record carries `url`, and verifiers check that it belongs to the origin the Document was fetched from (Annex A.5.2, step 2) | A signed Record could be copied to another site together with its public key and verified there; a registry key that signs for several sites made this possible by design |
 
 ### Changes in Draft 0.4
 
@@ -109,8 +110,9 @@ Records MUST be exposed in the Document as JSON-LD using schema.org plus the nam
 | `citation` | The sources, each an object with `url`, `name` (the human-readable description) and `accessDate` (a date); MAY be omitted when there are none |
 | `generator` | The CMS and its version |
 | `cpsConformance` | The level the Document reaches (Section 4) |
+| `url` | The absolute URL of the Document; required when the Record is signed (Annex A.5) |
 
-Layers 2 and 3 add `contentHash`, `key`, `signature` and `claim`. A Record MAY carry further schema.org members, such as `headline` or `dateModified`; they are part of the canonical Record (Annex A.4) and therefore covered by the signature, and verifiers MUST NOT reject a Record because of them. A Record is **complete** when it has every member of this table that is not marked optional. Timestamps are date-times and dates as defined in RFC 3339.
+Layers 2 and 3 add `contentHash`, `key`, `signature` and `claim`; `url` is required from Layer 2. A Record MAY carry further schema.org members, such as `headline` or `dateModified`; they are part of the canonical Record (Annex A.4) and therefore covered by the signature, and verifiers MUST NOT reject a Record because of them. A Record is **complete** when it has every member of this table that is not marked optional. Timestamps are date-times and dates as defined in RFC 3339.
 
 **Media.** A Record MAY list the media used in the Document in the members `image`, `video` and `audio`, each an array of objects of type `ImageObject`, `VideoObject` or `AudioObject` in the order the media appear. Each medium appears once. An entry has the following properties, each omitted when it is not known; publishers MUST NOT emit empty or guessed values:
 
@@ -398,7 +400,7 @@ Records MUST NOT contain numbers other than integers in the range −(2^53−1) 
 
 #### A.5.1 Signing
 
-1. Compute `contentHash` (A.3) and set it on the Record.
+1. Set `url` to the absolute URL of the Document, and compute `contentHash` (A.3) and set it on the Record.
 2. Compute the canonical Record bytes (A.4).
 3. Sign those bytes with the private Site Key.
 4. Add a top-level member `signature` to the Record:
@@ -423,11 +425,14 @@ Records MUST NOT contain numbers other than integers in the range −(2^53−1) 
 A verifier MUST perform all of the following steps. The signature is valid only if every step succeeds.
 
 1. Fetch the Document as defined in A.1, following redirects, and find the Record (A.4).
-2. Compute the canonical text of the fetched Document (A.2) and its content hash (A.3). Compare it with the Record's `contentHash`. They MUST be equal.
-3. Resolve the public key for `signature.keyId` through the Audit Endpoint (Section 3.4) or the `key` document. Retired keys remain valid for signatures made before their retirement.
-4. Compute the canonical Record bytes (A.4) and verify `signature.signatureValue` against them with that key and `signature.algorithm`.
+2. Check that the Record is bound to the fetched Document. The Record's `url` MUST have the same origin (scheme, host and port) as the Document URL after redirects (A.1), and MUST equal either that URL or the absolute URL the Document names with `<link rel="canonical">`.
+3. Compute the canonical text of the fetched Document (A.2) and its content hash (A.3). Compare it with the Record's `contentHash`. They MUST be equal.
+4. Resolve the public key for `signature.keyId` through the Audit Endpoint (Section 3.4) or the `key` document. Retired keys remain valid for signatures made before their retirement.
+5. Compute the canonical Record bytes (A.4) and verify `signature.signatureValue` against them with that key and `signature.algorithm`.
 
 A Record that carries a `signature` but fails any step MUST be treated as unsigned, and the Document MUST NOT be reported as conforming at L3 or above.
+
+Step 2 prevents a signed Record from being served, together with a copy of its public key, by another site. Because `url` is covered by the signature, it cannot be removed. Records signed under Draft 0.4 carry no `url`: while this specification is a draft (0.x), a verifier skips step 2 for a Record without `url` and MUST report the Document as not bound to its origin. From version 1.0, a signed Record without `url` is treated as unsigned.
 
 ### A.6 Test vectors
 
