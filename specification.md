@@ -19,6 +19,7 @@ This is a working draft of an open, CMS-agnostic specification that lets automat
 | Verifiers follow redirects; the Document URL is the URL after redirects (Annex A.1) | Sites redirect `/` to an index page; implementers recorded different URLs |
 | The Record is a top-level JSON-LD object of its script element, not an element of an array or `@graph` (Annex A.4) | Two implementers searched for the Record differently |
 | NFC is applied as of Unicode 15.1 (Annex A.2.4) | The normalisation result for characters assigned after an implementation's Unicode version was not fixed |
+| A Record MAY carry further schema.org members, which the signature covers (Section 3.1) | Implementations emit members such as `dateModified` that the table does not list |
 
 ### Changes in Draft 0.4
 
@@ -108,7 +109,7 @@ Records MUST be exposed in the Document as JSON-LD using schema.org plus the nam
 | `generator` | The CMS and its version |
 | `cpsConformance` | The level the Document reaches (Section 4) |
 
-Layers 2 and 3 add `contentHash`, `key`, `signature` and `claim`. A Record is **complete** when it has every member of this table that is not marked optional. Timestamps are date-times and dates as defined in RFC 3339.
+Layers 2 and 3 add `contentHash`, `key`, `signature` and `claim`. A Record MAY carry further schema.org members, such as `headline` or `dateModified`; they are part of the canonical Record (Annex A.4) and therefore covered by the signature, and verifiers MUST NOT reject a Record because of them. A Record is **complete** when it has every member of this table that is not marked optional. Timestamps are date-times and dates as defined in RFC 3339.
 
 **Media.** A Record MAY list the media used in the Document in the members `image`, `video` and `audio`, each an array of objects of type `ImageObject`, `VideoObject` or `AudioObject` in the order the media appear. Each medium appears once. An entry has the following properties, each omitted when it is not known; publishers MUST NOT emit empty or guessed values:
 
