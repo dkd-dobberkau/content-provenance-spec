@@ -20,6 +20,7 @@ This is a working draft of an open, CMS-agnostic specification that lets automat
 | The Record is a top-level JSON-LD object of its script element, not an element of an array or `@graph` (Annex A.4) | Two implementers searched for the Record differently |
 | NFC is applied as of Unicode 15.1 (Annex A.2.4) | The normalisation result for characters assigned after an implementation's Unicode version was not fixed |
 | A Record MAY carry further schema.org members, which the signature covers (Section 3.1) | Implementations emit members such as `dateModified` that the table does not list |
+| A `keyId` is percent-encoded as one path segment in `/keys/{keyId}` (Section 3.4) | Key ids that are DID URLs contain `:` and `#` |
 
 ### Changes in Draft 0.4
 
@@ -189,7 +190,7 @@ The following paths below `/.well-known/content-provenance` are defined. Other s
 | --- | --- |
 | `/.well-known/content-provenance` | The Audit Endpoint listing; further pages through Link headers |
 | `/.well-known/content-provenance/keys` | All Site Keys, including retired ones, as JWK (RFC 7517, RFC 8037) |
-| `/.well-known/content-provenance/keys/{keyId}` | One Site Key; the target of a Record's `key` |
+| `/.well-known/content-provenance/keys/{keyId}` | One Site Key; the target of a Record's `key`. The `keyId` is placed in the path as a single segment, percent-encoded as in RFC 3986, Section 2.1; for a DID URL, `:` becomes `%3A` and `#` becomes `%23` |
 | `/.well-known/content-provenance/facts/{factId}` | One Fact as a Web Annotation (Layer 3) |
 
 All of these resources MUST be readable without authentication by the auditors the publisher admits (Section 7) and SHOULD allow cross-origin reads (`Access-Control-Allow-Origin: *`), so that browser-based verifiers work.
