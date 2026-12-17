@@ -20,7 +20,7 @@ level a site reaches are in the
 | Layer | What it adds | Conformance level |
 | --- | --- | --- |
 | 1 Provenance Record | Authors, timestamps, sources as JSON-LD | L2 Provenance |
-| 2 Signature | Ed25519 signature over a canonical hash | L3 Verifiable |
+| 2 Signature | Data Integrity proof (`eddsa-jcs-2022`, Ed25519) over a canonical hash | L3 Verifiable |
 | 3 Fact-level addressing | Individually addressable claims | L4 Citable (with 4) |
 | 4 Audit Endpoint | `/.well-known/content-provenance` | L4 Citable (with 3) |
 

@@ -35,8 +35,6 @@
     "statement": { "@id": "cps:statement" },
     "method": { "@id": "cps:method", "@type": "@id" },
     "domainAndKeyControl": { "@id": "cps:domainAndKeyControl" },
-    "registry": { "@id": "cps:registry", "@type": "@id" },
-    "nonce": { "@id": "cps:nonce" },
     "site": { "@id": "cps:site", "@type": "@id" },
     "keys": { "@id": "cps:keys", "@type": "@id" }
   }

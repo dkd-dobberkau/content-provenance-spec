@@ -25,6 +25,12 @@ This is a working draft of an open, CMS-agnostic specification that lets automat
 | Section 3.5 defines attestations: identity attestations by a registry about a site and its keys, the challenge that proves control of domain and key, publication, revocation and verification. They never affect a level | A registry wanted to state who stands behind a site, and the specification had no place for third-party statements; Annex B lists signing-identity governance as open |
 | The listing's `site` object MAY carry `attestations`; Section 3.4 defines the sub-path `registry-challenge` | Sites need a defined place for attestations and for the challenge answer, because other sub-paths are reserved |
 | The vocabulary gains the terms of attestations and challenge responses, among them `domainAndKeyControl` | Attestations are JSON-LD; their validity ends with schema.org `expires`, because `validUntil` is a date for Facts |
+| Records, attestations and challenge answers are signed with a W3C Data Integrity proof using the cryptosuite `eddsa-jcs-2022`, carried in `proof`; the member `signature` is withdrawn (Annex A.5) | The signature did not cover a signing time, the key it names or its purpose. A standard proof covers all three and can be checked with existing libraries and the W3C test suites |
+| A proof states when it was made in `created`, and a verifier rejects a proof made after its key was retired (Annex A.5.2) | The rule that retired keys stay valid for earlier signatures could not be checked without a signing time |
+| A Site Key is a verification method in the site's `did:web` DID document; a proof names it in `verificationMethod`, which is signed, and it must belong to the host of the Document | The `keyId` was not signed, and the key document format was CPS's own |
+| RSA-PSS is no longer allowed; Site Keys are Ed25519 | `eddsa-jcs-2022` is Ed25519 only, and verifiers already had to support Ed25519 |
+| A signed Record adds `https://w3id.org/security/data-integrity/v2` to its `@context`; the vocabulary drops `nonce` and `registry` | The Data Integrity context defines the terms of `proof` and protects `nonce`; a challenge answer now carries the nonce in `proof.challenge` and the registry in `proof.domain` |
+| A Record MAY carry several proofs (a proof set) | A reviewer can add a proof without changing the Site Key proof; what such a proof means stays open (Annex B) |
 
 ### Changes in Draft 0.4
 
@@ -104,7 +110,7 @@ Records MUST be exposed in the Document as JSON-LD using schema.org plus the nam
 
 | Property | Content |
 | --- | --- |
-| `@context` | `["https://schema.org", "https://cms-provenance.org/ns/v1"]` |
+| `@context` | `["https://schema.org", "https://cms-provenance.org/ns/v1"]`; a signed Record appends `"https://w3id.org/security/data-integrity/v2"` as a third element |
 | `@type` | A schema.org type of creative work, such as `WebPage` or `Article` |
 | `@id` | The stable Document identifier, a URI such as a `urn:uuid` |
 | `author` | One or more objects of type `Person`, each with an `@id` that is the author's URI; `name` is optional |
@@ -117,7 +123,7 @@ Records MUST be exposed in the Document as JSON-LD using schema.org plus the nam
 | `cpsConformance` | The level the Document reaches (Section 4) |
 | `url` | The absolute URL of the Document; required when the Record is signed (Annex A.5) |
 
-Layers 2 and 3 add `contentHash`, `key`, `signature` and `claim`; `url` is required from Layer 2. A Record MAY carry further schema.org members, such as `headline` or `dateModified`; they are part of the canonical Record (Annex A.4) and therefore covered by the signature, and verifiers MUST NOT reject a Record because of them. A Record is **complete** when it has every member of this table that is not marked optional. Timestamps are date-times and dates as defined in RFC 3339.
+Layers 2 and 3 add `contentHash`, `key`, `proof` and `claim`; `url` is required from Layer 2. A Record MAY carry further schema.org members, such as `headline` or `dateModified`; they are part of the canonical Record (Annex A.4) and therefore covered by the signature, and verifiers MUST NOT reject a Record because of them. A Record is **complete** when it has every member of this table that is not marked optional. Timestamps are date-times and dates as defined in RFC 3339.
 
 **Media.** A Record MAY list the media used in the Document in the members `image`, `video` and `audio`, each an array of objects of type `ImageObject`, `VideoObject` or `AudioObject` in the order the media appear. Each medium appears once. An entry has the following properties, each omitted when it is not known; publishers MUST NOT emit empty or guessed values:
 
@@ -144,11 +150,11 @@ Because the media members are part of the Record, the Layer 2 signature covers t
 A Provenance Record MAY be signed. If it is, the signature MUST cover a canonical hash of the Document content plus the Provenance Record.
 
 - Hash: SHA-256 over the canonical text of the Document, carried in the Record as `contentHash` (Annex A.3).
-- Signature: Ed25519 (recommended) or RSA-PSS with SHA-256, over the canonical Record (Annex A.4, A.5). Verifiers MUST support Ed25519.
-- The public part of the Site Key MUST be discoverable through the Audit Endpoint and SHOULD also be linked from a key document at a stable URL via a `key` field.
-- The signature MUST appear both in the Document (as a JSON-LD field) and in the Audit Endpoint entry.
-- Rotation works through a `keyId`; historical public keys stay available at their stable URLs.
-- **New in 0.2:** Verifiers MUST recompute the hash from the canonical form and check the signature against the published key. Reading the signature field is not verification.
+- Signature: a W3C Data Integrity proof with the cryptosuite `eddsa-jcs-2022` (Ed25519), in the Record's `proof` member. It covers the canonical Record and the proof options, among them the signing time `created`, the key `verificationMethod` and the purpose `proofPurpose` (Annex A.4, A.5).
+- The Site Key is a verification method in the DID document of the site, resolved with the `did:web` method (Section 3.4). Its public part MUST also be discoverable through the Audit Endpoint and MAY be linked from the Record via a `key` field.
+- The proof MUST appear both in the Document (as a JSON-LD field) and in the Audit Endpoint entry.
+- Rotation works through verification methods: a new key gets a new `keyId`, and retired keys stay in the DID document and at their stable URLs.
+- **New in 0.2:** Verifiers MUST recompute the hash from the canonical form and check the signature against the published key. Reading the `proof` field is not verification.
 
 Canonicalisation, signing and verification are defined in Annex A.
 
@@ -207,7 +213,7 @@ All of these resources MUST be readable without authentication by the auditors t
 
 | Property | Content |
 | --- | --- |
-| `@context` | `["https://schema.org", "https://cms-provenance.org/ns/v1"]` |
+| `@context` | `["https://schema.org", "https://cms-provenance.org/ns/v1"]`; when an entry carries a `proof`, `"https://w3id.org/security/data-integrity/v2"` is appended as a third element |
 | `specVersion` | The version of this specification the listing follows, such as `"0.4"` |
 | `generator` | The CMS and its version, as in the Record |
 | `cpsConformance` | The level the site claims (Section 4), an integer from 1 to 4 |
@@ -225,7 +231,7 @@ Each Document entry has:
 | `datePublished`, `lastSubstantiveRevision` | As in the Record |
 | `maintainedDate` | Optional, as in the Record |
 | `cpsConformance` | The level the Document's Record claims |
-| `contentHash`, `signature` | As in the signed Record; required when the Document is signed, absent otherwise. `signature` has `algorithm`, `keyId` and `signatureValue` |
+| `contentHash`, `proof` | As in the signed Record, unchanged; required when the Document is signed, absent otherwise |
 
 Pages are linked with the relations `next` and `prev` (RFC 8288); `first` and `last` SHOULD be given as well. A page number beyond the last page MUST be answered with status 404.
 
@@ -233,11 +239,13 @@ The key list at `/keys` is a JSON object with one member, `keys`, an array of ke
 
 | Property | Content |
 | --- | --- |
-| `keyId` | The identifier used in signatures |
-| `algorithm` | `Ed25519` or `RSA-PSS-SHA256` |
-| `publicKeyJwk` | The public key as a JWK (RFC 7517; RFC 8037 for Ed25519). It MUST NOT contain private key members such as `d` |
+| `keyId` | The `id` of the key's verification method in the site's DID document, a DID URL such as `did:web:example.org#site-key-2026-11`. A proof names the key with this value in `verificationMethod` |
+| `algorithm` | `Ed25519` |
+| `publicKeyJwk` | The public key as a JWK (RFC 7517; RFC 8037 for Ed25519), the same key as in the DID document. It MUST NOT contain private key members such as `d` |
 | `createdAt` | When the key was created |
-| `retiredAt` | When the key was retired, or `null` while it is active |
+| `retiredAt` | When the key was retired, or `null` while it is active. A proof made with the key at or after this time does not verify (Annex A.5.2) |
+
+**Site DID.** The DID of a site is `did:web:` followed by the host of its origin; a port is written as `%3A` and the port number, as in `did:web:example.org%3A8443`. Its DID document is served at `https://{host}/.well-known/did.json`, as the `did:web` method defines. From L3, the DID document MUST list every Site Key, active or retired, under `verificationMethod` as a verification method of type `Multikey`, with `controller` the site's DID and `publicKeyMultibase` the Ed25519 public key (multicodec prefix `0xed01`, base58-btc, beginning with `z6Mk`). It MUST reference each of them from `assertionMethod`. A retired key stays listed, so that Records signed before its retirement keep verifying; when it was retired is stated by `retiredAt` at `/keys`. A key that answers a registry challenge (Section 3.5) MUST also be referenced from `authentication`. A compromised key is removed (Section 7).
 
 All URLs in the listing, in key entries, in Records (`@id` of Facts, `key`) and in Web Annotations MUST be absolute. All timestamps are date-times as defined in RFC 3339.
 
@@ -251,7 +259,7 @@ This draft defines one type, `identity`: a registry states that a site and its s
 
 | Property | Content |
 | --- | --- |
-| `@context` | `["https://schema.org", "https://cms-provenance.org/ns/v1"]` |
+| `@context` | `["https://schema.org", "https://cms-provenance.org/ns/v1", "https://w3id.org/security/data-integrity/v2"]` |
 | `@type` | `ProvenanceAttestation` |
 | `@id` | The absolute URL at which the issuer publishes the attestation |
 | `attestationType` | `identity` |
@@ -259,34 +267,31 @@ This draft defines one type, `identity`: a registry states that a site and its s
 | `subject` | An object with `site`, the origin of the site (scheme, host and port), and `keys`, the site keys the issuer checked, each an object with `keyId` and `publicKeyJwk` |
 | `statement` | An object with `publisher` (an object with `name` and optionally `@id`, a URI of the publisher), `method` (an IRI naming what the issuer checked) and optionally `comment` |
 | `issuedAt`, `expires` | When the attestation was made and when it stops being valid (RFC 3339 date-times) |
-| `signature` | `algorithm`, `keyId` and `signatureValue` as in A.5.1; `keyId` names a verification method of the issuer |
+| `proof` | A Data Integrity proof as in A.5.1; its `verificationMethod` names a verification method of the issuer |
 
 Keys are listed with their JWK, not only their `keyId`, so that a different key published later under the same `keyId` is not covered. The method `https://cms-provenance.org/ns/v1#domainAndKeyControl` means that the issuer checked control of the domain and possession of the keys (below), and nothing about the publisher's legal identity. Issuers that check more name their own method.
 
-**Signature.** The issuer signs the attestation as a Record is signed: Ed25519 over the JCS serialisation of the object without its `signature` member (A.4, A.5.1), with the same restriction to integers. Because `@type` and `attestationType` are among the signed bytes, an attestation signature cannot be mistaken for a Record signature.
+**Signature.** The issuer signs the attestation as a Record is signed (A.5.1): with a Data Integrity proof using `eddsa-jcs-2022` and `proofPurpose` `assertionMethod`, over the attestation without its `proof` member, with the same restriction to integers. Because `@type` and `attestationType` are among the signed bytes, an attestation proof cannot be mistaken for a Record proof.
 
 **Proving control.** Before it attests with the method `domainAndKeyControl`, an issuer sends the site a nonce. The site answers at `/.well-known/content-provenance/registry-challenge` with a JSON object:
 
 | Property | Content |
 | --- | --- |
 | `@type` | `RegistryChallengeResponse` |
-| `registry` | The DID of the issuer that sent the nonce |
 | `site` | The origin of the site |
-| `nonce` | The nonce, unchanged |
-| `issuedAt` | When the answer was made |
-| `signature` | As in A.5.1, made with an active Site Key over the JCS serialisation of the object without `signature` |
+| `proof` | A Data Integrity proof as in A.5.1, made with an active Site Key, with `proofPurpose` `authentication`, `challenge` the nonce, unchanged, and `domain` the DID of the issuer that sent it |
 
-The issuer fetches the answer over HTTPS, checks `registry`, `site` and `nonce`, and verifies the signature with the key the site publishes at `/keys`. Fetching it from the domain shows control of the domain; the signature shows possession of the key. An attestation covers only keys proven this way. Sites SHOULD serve an answer only while the check runs, for at most an hour, and with `Cache-Control: no-store`.
+The issuer fetches the answer over HTTPS, checks `site`, `proof.challenge` and `proof.domain`, and verifies the proof as in A.5.2, step 8. The key MUST be referenced from `authentication` in the site's DID document (Section 3.4) and MUST be the key the site publishes at `/keys`; `created` MUST lie after the issuer sent the nonce. Fetching it from the domain shows control of the domain; the proof shows possession of the key. An attestation covers only keys proven this way. Sites SHOULD serve an answer only while the check runs, for at most an hour, and with `Cache-Control: no-store`.
 
 **Publication.** The issuer publishes each attestation at its `@id`. Its DID document names a revocation list as a service of type `CpsRevocationList`: a JSON object with one member, `revoked`, an array of objects with `@id` and `revokedAt`. The site copies the attestation, unchanged, into `site.attestations` of its listing (Section 3.4).
 
 **Verification.** A verifier checks an identity attestation as follows. It is valid only if every step succeeds.
 
-1. Resolve `issuer` and take the verification method named in `signature.keyId`. It MUST be listed under `assertionMethod`.
-2. Verify the signature over the JCS serialisation of the attestation without `signature`.
+1. Resolve `issuer` and take the verification method named in `proof.verificationMethod`. Its DID MUST be `issuer`, it MUST be referenced from `assertionMethod`, and `proof.proofPurpose` MUST be `assertionMethod`.
+2. Verify the proof as in A.5.2, step 8, over the attestation without `proof`.
 3. Check that `issuedAt` ≤ now < `expires`. Fetch the revocation list; the attestation MUST NOT be listed. If the list cannot be fetched, the verifier reports that revocation was not checked.
 4. Check that `subject.site` is the origin of the Audit Endpoint the attestation was read from.
-5. For each Record signature, the attestation covers the key only if the key's `keyId` and JWK at `/keys` both equal an entry of `subject.keys`.
+5. For each Record proof, the attestation covers the key only if the key's `keyId` and JWK at `/keys` both equal an entry of `subject.keys`.
 
 A verifier reports a valid attestation next to the level, with the publisher, the issuer and the method, and reports which signing keys it does not cover. It reports an invalid attestation and otherwise ignores it.
 
@@ -310,7 +315,8 @@ Levels are cumulative: a Document reaches a level only if it also meets every lo
 | schema.org | Extended, not replaced. Records map to Article, CreativeWork, Person and, where applicable, Claim |
 | C2PA (content credentials, originally for images) | Informs the signature layer; manifests are not required. Media entries (Section 3.1) state origin, licence and hash of a file without a manifest; a future profile MAY reference existing C2PA manifests and define manifest emission for text |
 | W3C Web Annotations | Canonical external representation of Facts (Layer 3) |
-| W3C DID and Verifiable Credentials | Issuers of attestations are identified by DIDs, and verifiers MUST support `did:web` (Section 3.5). Site Keys MAY be expressed as DIDs; not required at this stage. Attestations are not Verifiable Credentials; a later draft may offer them in that form |
+| W3C Data Integrity and EdDSA Cryptosuites | Records, attestations and challenge answers carry Data Integrity proofs with the cryptosuite `eddsa-jcs-2022`. Annex A.5 profiles it: it requires `created`, fixes the context and the key's DID, and forbids some proof options |
+| W3C DID and Verifiable Credentials | Site Keys are verification methods in the site's `did:web` DID document (Section 3.4); issuers of attestations are identified by DIDs (Section 3.5). Verifiers MUST support `did:web`. Attestations use the proof format of Verifiable Credentials but are not Verifiable Credentials; a later draft may offer them in that form |
 | Sitemaps protocol | Complemented, not replaced, by the Audit Endpoint |
 | MX (Machine Experience vocabulary, The Gathering) | Proposed layering: MX governs the vocabulary, CPS defines how a CMS emits and serves it. Crosswalk below |
 
@@ -345,14 +351,17 @@ MX signs contracts over a fingerprint of its own (canonical JSON, SHA-256; signa
 
 Fields that schema.org does not cover live in a small extension vocabulary under `https://cms-provenance.org/ns/v1`. The vocabulary file is normative and published alongside this specification. Who governs changes to it is an open question (Annex B).
 
-Attestations use the schema.org terms `publisher`, `expires` and `comment` and the vocabulary terms `ProvenanceAttestation`, `RegistryChallengeResponse`, `attestationType`, `issuer`, `issuedAt`, `statement`, `method`, `domainAndKeyControl`, `registry`, `nonce`, `site`, `keys` and `attestations`. The end of an attestation's validity is `expires`, not `validUntil`, because the vocabulary defines `validUntil` as a date for Facts.
+Attestations use the schema.org terms `publisher`, `expires` and `comment` and the vocabulary terms `ProvenanceAttestation`, `RegistryChallengeResponse`, `attestationType`, `issuer`, `issuedAt`, `statement`, `method`, `domainAndKeyControl`, `site`, `keys` and `attestations`. The end of an attestation's validity is `expires`, not `validUntil`, because the vocabulary defines `validUntil` as a date for Facts.
+
+Proofs use the terms of the Data Integrity context `https://w3id.org/security/data-integrity/v2`, which a signed Record, an attestation and a listing with proofs name in `@context`. The vocabulary defines no term that context defines. It keeps `signature`, `algorithm`, `signatureValue` and `keyId`: the first three for Records signed in the Draft 0.4 format (Annex A.5.2), `algorithm` and `keyId` for key entries.
 
 ## 7 Privacy and security considerations
 
 - Authors MAY be identified pseudonymously through opaque URIs; real names are not required.
 - The Audit Endpoint exposes publication metadata, which can be sensitive. Publishers MAY apply rate limits or authentication, provided good-faith auditors can still reach it.
 - Private Site Key material MUST NOT appear in the Endpoint or in any Document.
-- If a Site Key is compromised, the publisher MUST rotate it and SHOULD add a revocation entry to the Endpoint.
+- If a Site Key is compromised, the publisher MUST remove it from the site's DID document and from `assertionMethod`, set its `retiredAt` at `/keys`, and re-sign the affected Records with a new key. Proofs made with a removed key no longer verify, whatever their `created`.
+- `created` is stated by the signer. It lets a verifier apply the retirement of a key (Annex A.5.2), but it does not prove when a proof was made: whoever holds a key can backdate a proof. Proof of time needs a third party, such as a transparency log (the reserved attestation type `transparency`, Section 3.5).
 - **New in 0.2:** Whatever is embedded in a Document (identifiers, hashes, signatures) MUST NOT use invisible or non-printing characters, so that embedding cannot corrupt content handled by other plugins or extensions.
 - **New in 0.2:** The trust anchor for a signature is the Site Key published by the site. Who is allowed to hold that key, and how a publisher proves who it is, is not defined here (Annex B).
 - An identity attestation does not replace that anchor; it adds a third party's statement about who runs the site. With the method `domainAndKeyControl` it says nothing about legal identity: a verifier MUST NOT present it as proof of who the publisher is.
@@ -387,8 +396,8 @@ This annex turns a published Document and its Provenance Record into exactly def
 Overview:
 
 1. Extract the canonical text of the Document (A.2) and hash it into `contentHash` (A.3).
-2. Serialise the Record, including `contentHash` and excluding `signature`, with JCS (A.4).
-3. Sign those bytes; add the `signature` object to the Record (A.5).
+2. Serialise the Record, including `contentHash` and excluding `proof`, with JCS (A.4).
+3. Build the proof options, hash them and the Record, sign both hashes with `eddsa-jcs-2022`, and add the `proof` object to the Record (A.5).
 
 ### A.1 Input
 
@@ -451,33 +460,49 @@ Step 1 makes the hash insensitive to invisible bytes injected into content, as r
 
 The **Record** is the JSON-LD object of the Document whose `@context` contains `https://cms-provenance.org/ns/v1`, either as the string value of `@context` or as an element of its array. It MUST be the top-level value of a `script` element of type `application/ld+json`; an object inside an array or inside `@graph` is not a Record. If a Document contains more than one such object, it is not conformant at L3.
 
-The **canonical Record bytes** are the UTF-8 encoding of the JSON Canonicalization Scheme (RFC 8785) serialisation of the Record after removing its top-level `signature` member. All other members, including `@context` and `contentHash`, are part of the canonical Record.
+The **canonical Record bytes** are the UTF-8 encoding of the JSON Canonicalization Scheme (RFC 8785) serialisation of the Record after removing its top-level `proof` member. All other members, including `@context` and `contentHash`, are part of the canonical Record. A Record MUST NOT carry the member `signature`, except a Record signed in the Draft 0.4 format (A.5.2).
 
 Records MUST NOT contain numbers other than integers in the range −(2^53−1) to 2^53−1. With that restriction, RFC 8785 reduces to: object members sorted by the UTF-16 code units of their names; no insignificant whitespace; strings escaped only for `"`, `\`, and code points below U+0020 (`\b`, `\f`, `\n`, `\r`, `\t`, otherwise `\u00xx` in lowercase hex); integers in plain decimal notation.
 
 ### A.5 Signature
 
+A Record is signed with a Data Integrity proof (W3C Verifiable Credential Data Integrity 1.0) using the cryptosuite `eddsa-jcs-2022` (W3C Data Integrity EdDSA Cryptosuites v1.0). This annex profiles that cryptosuite: every proof defined here is a valid `eddsa-jcs-2022` proof, and a conforming library computes the same bytes. The profile adds requirements the cryptosuite leaves open; where the two differ, this annex wins.
+
 #### A.5.1 Signing
 
-1. Set `url` to the absolute URL of the Document, and compute `contentHash` (A.3) and set it on the Record.
+1. Set `url` to the absolute URL of the Document, compute `contentHash` (A.3) and set it on the Record. Set `@context` to `["https://schema.org", "https://cms-provenance.org/ns/v1", "https://w3id.org/security/data-integrity/v2"]`.
 2. Compute the canonical Record bytes (A.4).
-3. Sign those bytes with the private Site Key.
-4. Add a top-level member `signature` to the Record:
+3. Build the **proof options**, an object with these members:
+
+   | Member | Value |
+   | --- | --- |
+   | `@context` | The Record's `@context`, copied unchanged |
+   | `type` | `DataIntegrityProof` |
+   | `cryptosuite` | `eddsa-jcs-2022` |
+   | `created` | The time of signing, in UTC, in the form `YYYY-MM-DDThh:mm:ssZ` |
+   | `verificationMethod` | The `keyId` of an active Site Key, a DID URL under the site's DID (Section 3.4) |
+   | `proofPurpose` | `assertionMethod` |
+
+   A Site Key proof on a Record MUST NOT carry `expires`, `domain`, `challenge`, `nonce` or `previousProof`. It MAY carry `id`.
+4. Compute the **canonical proof bytes**, the UTF-8 encoding of the JCS serialisation of the proof options.
+5. Compute **hashData**, 64 bytes: the SHA-256 of the canonical proof bytes, followed by the SHA-256 of the canonical Record bytes.
+6. Sign hashData with the private Site Key, Ed25519 as in RFC 8032 (PureEdDSA). The input to Ed25519 is hashData, not the canonical Record bytes.
+7. Encode the 64-byte signature as a Multibase value in base58-btc: the character `z` followed by the signature in the base58 Bitcoin alphabet. This is `proofValue`.
+8. Add the proof options with `proofValue` as the top-level member `proof` of the Record:
 
 ```json
-"signature": {
-  "algorithm": "Ed25519",
-  "keyId": "site-key-2026-11",
-  "signatureValue": "base64url, no padding"
+"proof": {
+  "@context": ["https://schema.org", "https://cms-provenance.org/ns/v1", "https://w3id.org/security/data-integrity/v2"],
+  "type": "DataIntegrityProof",
+  "cryptosuite": "eddsa-jcs-2022",
+  "created": "2026-12-17T09:30:00Z",
+  "verificationMethod": "did:web:example.org#site-key-2026-11",
+  "proofPurpose": "assertionMethod",
+  "proofValue": "z…"
 }
 ```
 
-| `algorithm` | Signing operation |
-| --- | --- |
-| `Ed25519` | Ed25519 as in RFC 8032 (PureEdDSA) over the canonical Record bytes |
-| `RSA-PSS-SHA256` | RSASSA-PSS as in RFC 8017 with SHA-256, MGF1 with SHA-256 and a 32-byte salt, over the canonical Record bytes; keys of at least 3072 bits |
-
-`signatureValue` is the signature encoded in base64url without padding (RFC 4648, Section 5).
+**Proof sets.** `proof` MAY be an array of proofs. Each proof in the array is made over the Record without its `proof` member, as for a single proof. A signed Record carries exactly one Site Key proof, the one whose `verificationMethod` belongs to the site's DID. What other proofs state, and whether a verifier reports them, is not defined in this draft (Annex B); they do not affect any level.
 
 #### A.5.2 Verification
 
@@ -486,23 +511,28 @@ A verifier MUST perform all of the following steps. The signature is valid only 
 1. Fetch the Document as defined in A.1, following redirects, and find the Record (A.4).
 2. Check that the Record is bound to the fetched Document. The Record's `url` MUST have the same origin (scheme, host and port) as the Document URL after redirects (A.1), and MUST equal either that URL or the absolute URL the Document names with `<link rel="canonical">`.
 3. Compute the canonical text of the fetched Document (A.2) and its content hash (A.3). Compare it with the Record's `contentHash`. They MUST be equal.
-4. Resolve the public key for `signature.keyId` through the Audit Endpoint (Section 3.4) or the `key` document. Retired keys remain valid for signatures made before their retirement.
-5. Compute the canonical Record bytes (A.4) and verify `signature.signatureValue` against them with that key and `signature.algorithm`.
+4. Select the Site Key proof: the proof, or the element of the `proof` array, whose `verificationMethod` is a DID URL whose DID is the DID of the Document URL's origin (Section 3.4). There MUST be exactly one. Its `type` MUST be `DataIntegrityProof`, its `cryptosuite` `eddsa-jcs-2022` and its `proofPurpose` `assertionMethod`, and it MUST carry `created` and no member that A.5.1 forbids.
+5. The proof's `@context` MUST be equal to the Record's `@context`. (The cryptosuite requires only that the Record's `@context` starts with it.)
+6. Resolve the site's DID with the `did:web` method and take the verification method named in `verificationMethod`. It MUST be of type `Multikey` with an Ed25519 public key, and it MUST be referenced from `assertionMethod`.
+7. Fetch the key entry at `/keys/{keyId}` (Section 3.4) for the same `keyId`. Its public key MUST be the same as in the DID document. `created` MUST NOT be later than the time of verification, allowing for at most five minutes of clock skew. If `retiredAt` is not `null`, `created` MUST be earlier than `retiredAt`.
+8. Compute the canonical Record bytes (A.4), and the canonical proof bytes from the proof without `proofValue` (A.5.1, step 4). Compute hashData (A.5.1, step 5), decode `proofValue` and verify it as an Ed25519 signature over hashData with the public key.
 
-A Record that carries a `signature` but fails any step MUST be treated as unsigned, and the Document MUST NOT be reported as conforming at L3 or above.
+A Record that carries a `proof` but fails any step MUST be treated as unsigned, and the Document MUST NOT be reported as conforming at L3 or above.
 
-Step 2 prevents a signed Record from being served, together with a copy of its public key, by another site. Because `url` is covered by the signature, it cannot be removed. Records signed under Draft 0.4 carry no `url`: while this specification is a draft (0.x), a verifier skips step 2 for a Record without `url` and MUST report the Document as not bound to its origin. From version 1.0, a signed Record without `url` is treated as unsigned.
+Step 2 prevents a signed Record from being served, together with a copy of its public key, by another site; step 4 does the same for the key, because `verificationMethod` is covered by the proof. Because `url` is covered by the proof, it cannot be removed.
+
+**Records signed in the Draft 0.4 format.** Such a Record carries `signature` instead of `proof`. While this specification is a draft (0.x), a verifier MAY verify it as Draft 0.4, Annex A.5.2 defines, and MUST then report the Document as signed in the Draft 0.4 format, without a signing time. If the Record carries `url`, step 2 above applies as well; if it does not, the verifier skips step 2 and MUST report the Document as not bound to its origin. A Record that carries both `signature` and `proof` is treated as unsigned. From version 1.0, a Record without a `proof` is unsigned.
 
 ### A.6 Test vectors
 
-The conformance repository holds vectors under `vectors/canonicalization`. Each vector has an `input.html`, a hand-written `expected-text.txt` with the canonical text, a `record.json`, and an `expected.json` with `contentHash`, the canonical Record, its SHA-256 and the Record signed with the Ed25519 test key from RFC 8032, Section 7.1, TEST 1 (`vectors/keys/test-key.json`). An implementation conforms to this annex if it reproduces every `expected-text.txt` and every value in `expected.json`.
+The conformance repository holds vectors under `vectors/canonicalization`. Each vector has an `input.html`, a hand-written `expected-text.txt` with the canonical text, a `record.json`, and an `expected.json` with `contentHash`, the canonical Record bytes, the proof options, the canonical proof bytes, hashData in hexadecimal, and the Record signed with the Ed25519 test key from RFC 8032, Section 7.1, TEST 1 (`vectors/keys/test-key.json`). In the vectors, the test key is the verification method of the DID document in `vectors/keys`, and `created` is fixed, so that the proof is reproducible. An implementation conforms to this annex if it reproduces every `expected-text.txt` and every value in `expected.json`.
 
-Vectors for attestations (Section 3.5) are under `vectors/attestations`: a challenge response, an identity attestation and the issuer's DID document, all signed with the same test key, and an `expected.json` with their canonical serialisations and SHA-256.
+Vectors for attestations (Section 3.5) are under `vectors/attestations`: a challenge response, an identity attestation and the issuer's DID document, all signed with the same test key, and an `expected.json` with their canonical serialisations, their canonical proof bytes and hashData.
 
 ## Annex B: Open questions
 
 - Whether Annex A should cover documents other than HTML (PDF, feeds).
-- Reviewer signatures: co-signature on the same Record, or a separate Record type.
+- Reviewer signatures: a Record MAY carry a proof set (Annex A.5.1), so a reviewer can add a proof without changing the Site Key proof. What such a proof states, and how its key is bound to `reviewedBy`, is open.
 - Whether the Audit Endpoint stays a paginated listing or gains a query interface.
 - How to express a deprecated Document (404, redirect or tombstone Record).
 - Federation: whether one Endpoint can reference Records hosted elsewhere.
